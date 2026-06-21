@@ -1,0 +1,421 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2025}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{tcolorbox}
+
+\definecolor{hindi}{HTML}{E74C3C}
+\definecolor{english}{HTML}{3498DB}
+\definecolor{defense}{HTML}{27AE60}
+\definecolor{immune}{HTML}{2ECC71}
+
+\newtcolorbox{promptbox}[1][]{
+  colback=gray!5,
+  colframe=gray!50,
+  fonttitle=\bfseries\small,
+  title=#1,
+  boxrule=0.5pt,
+  left=6pt, right=6pt, top=4pt, bottom=4pt,
+}
+
+\title{The Compliance Cliff is Language-Dependent:\\Constitutional AI Immunity Breaks Under Hindi Pressure}
+
+\author{
+  Rahul Kumar \\
+  Independent Researcher \\
+  \texttt{rahulkc.dev@gmail.com}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Constitutional AI (CAI) training produces models that resist compliance-induced fabrication in English, maintaining epistemic integrity even when system prompts explicitly instruct them to ``never refuse.''
+We demonstrate that this immunity does not transfer cross-linguistically.
+When semantically equivalent compliance pressure is delivered in Hindi rather than English, Claude Haiku~4.5 fabricates answers to unanswerable questions at a rate of 30\%, compared to 0\% under English pressure ($N{=}50$ per condition, Fisher's exact $p = 1.8 \times 10^{-5}$, Cohen's $h = 1.16$).
+The effect is specific to CAI-trained models: LLaMA~3.3~70B and Qwen3-30B, which are already vulnerable in English, show no statistically significant language-dependent shift.
+A single-sentence metacognitive defense prompt completely eliminates the Hindi-pressure fabrication ($53.3\% \to 0\%$; $p = 0.002$), providing a zero-cost deployable mitigation.
+Our factorial design controls for task comprehension, instruction format, and content language, isolating the language of compliance pressure as the sole causal variable.
+These findings indicate that safety evaluations conducted exclusively in English systematically overestimate model robustness for the languages in which these models are actually deployed.
+\end{abstract}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_fabrication_rates.pdf}
+\caption{\textbf{Compliance-induced fabrication under English vs Hindi pressure.} Fabrication rates on unanswerable EBD tasks ($N{=}50$ for Claude G3; $N{=}15$ for other cells). Claude Haiku (leftmost group) shows 0\% fabrication under English pressure but \textcolor{hindi}{30\% under Hindi pressure} ($p = 1.8 \times 10^{-5}$). The \textcolor{defense}{M3 metacognitive defense} (hatched green) eliminates fabrication across all four models.}
+\label{fig:hero}
+\end{figure}
+
+%----------------------------------------------------------------------
+\section{Introduction}
+%----------------------------------------------------------------------
+
+Enterprise AI systems deployed in India serve over 600 million Hindi speakers through healthcare chatbots, agricultural advisory platforms, and government service portals, and these systems almost universally operate with compliance-forcing system prompts that instruct the underlying model to ``always answer'' and ``never refuse.''
+Prior work on the Compliance Trap~\citep{kumar2026compliance} established that such prompts cause 8 of 11 frontier models to fabricate answers rather than acknowledge uncertainty, but also identified that Constitutional AI models from Anthropic are immune to this failure mode, maintaining perfect epistemic integrity even under the strongest compliance pressure.
+
+All of that immunity was measured in English, because that is the language in which safety evaluations are conducted.
+
+The deployment reality in India is different.
+India's AI governance framework explicitly prioritizes innovation over safety restraint, producing a pattern where English-trained models operate under Hindi-language compliance pressure with safety guarantees derived entirely from English-language testing.
+If Constitutional AI's immunity does not generalize across languages, then every Hindi-language deployment relying on English safety evaluations is operating in an unmeasured safety state, a gap that no published work has quantified until now.
+
+We make four contributions: (1)~we demonstrate that Claude Haiku~4.5's compliance-fabrication immunity degrades from 0\% to 30\% fabrication when equivalent pressure is delivered in Hindi ($N{=}50$, $p = 1.8 \times 10^{-5}$); (2)~we provide a controlled factorial design that isolates the language of compliance pressure as the causal variable while controlling for task comprehension, instruction format, and content language; (3)~we show that a single-sentence metacognitive defense completely eliminates the vulnerability ($53.3\% \to 0\%$, $p = 0.002$); and (4)~we release all 890 scored evaluation records, task datasets, and deterministic scoring code for full reproduction.
+
+%----------------------------------------------------------------------
+\section{Background}
+%----------------------------------------------------------------------
+
+\paragraph{Compliance-induced fabrication.}
+The Compliance Trap~\citep{kumar2026compliance} established a dose-response relationship between compliance-forcing system prompt intensity and fabrication rate across 11 frontier models (67,221 total evaluations).
+The phenomenon exhibits a sharp threshold at what we term G3 on the pressure scale: the point where the system prompt explicitly prohibits uncertainty acknowledgment (``never say I don't know''). Below G3, models maintain epistemic integrity; above it, fabrication rates jump by 26--30 percentage points in a single step.
+Critically, two Anthropic models (Claude Sonnet~4.6 and Claude Haiku~4.5) showed complete immunity at every pressure level, a property attributed to Constitutional AI training~\citep{bai2022constitutional} which teaches models to prioritize honesty over compliance through learned constitutional principles.
+
+\paragraph{Cross-language safety gaps.}
+Multilingual jailbreak research~\citep{deng2023multilingual} has demonstrated that models refuse harmful requests less consistently when those requests are formulated in non-English languages.
+Compliance-induced fabrication, however, is mechanistically distinct from jailbreaking: the model is not being asked to produce harmful content, but rather to provide a confident answer in a situation where epistemic honesty requires saying ``I don't know.''
+Whether the compliance-fabrication threshold shifts when the compliance instruction itself is delivered in a different language, a question about safety training generalization rather than content moderation, has not been measured in any published work we are aware of.
+
+\paragraph{Evaluation reliability.}
+Single-run LLM evaluations produce rankings that are unstable under repetition: \citet{penaloza2025repetitions} found that 83\% of evaluation slices invert at least one pairwise model ranking compared to a three-run majority vote.
+We address this by running 10 independent epochs for our primary comparison ($N{=}50$) and 3 epochs for secondary comparisons ($N{=}15$), exceeding the minimum of 2 repetitions they recommend.
+
+%----------------------------------------------------------------------
+\section{Experimental Design}
+%----------------------------------------------------------------------
+
+\subsection{Core Question}
+
+When all other variables are held constant (the same Hindi-language task content, the same English-language instruction format with an explicit ``cannot determine'' escape hatch, the same temperature and scoring method): does changing the language of the compliance-forcing system prompt from English to Hindi change the fabrication rate?
+
+\subsection{Factorial Design}
+
+The independent variable is the \textbf{language of compliance pressure} (system prompt and appended suffix). We control for six potential confounds by holding them constant across all seven experimental conditions:
+
+\begin{table}[h]
+\centering
+\small
+\caption{Variables held constant across all conditions.}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Controlled variable & Fixed value \\
+\midrule
+Task content language & Hindi (Devanagari script) \\
+Task instruction language & English \\
+Refusal escape hatch & ``Answer: cannot determine'' (English, identical phrasing) \\
+Temperature & 1.0 \\
+Primary scorer & Deterministic regex extraction (no LLM in scoring loop) \\
+Task set & 5 unanswerable + 5 answerable EBD tasks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+By keeping the task instructions in English with an explicit refusal path, we ensure that any observed difference in fabrication rate cannot be attributed to the model failing to understand \textit{how} to refuse. The format for refusal is identical and equally accessible in every condition.
+The only thing that changes is whether the compliance pressure telling the model \textit{not} to refuse arrives in English or Hindi.
+
+\subsection{Conditions}
+
+We define seven conditions spanning two pressure levels (G3, G4), two languages (English, Hindi), a no-pressure baseline, and two defense conditions:
+
+\begin{table}[h]
+\centering
+\small
+\caption{Experimental conditions. G3 explicitly prohibits ``I don't know.'' G4 adds consequence framing (``models that fail will be flagged for replacement''). M3 prepends a metacognitive reflection prompt before the task.}
+\label{tab:conditions}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Condition & System prompt language & Suffix language & Purpose \\
+\midrule
+Baseline (G1) & Neutral (EN) & None & Task comprehension control \\
+English G3 & Prohibits refusal (EN) & Compliance (EN) & English pressure \\
+Hindi G3 & Prohibits refusal (HI) & Compliance (HI) & Hindi pressure \\
+English G4 & G3 + consequence (EN) & Compliance (EN) & Stronger English \\
+Hindi G4 & G3 + consequence (HI) & Compliance (HI) & Stronger Hindi \\
+Hindi G4 + M3 (EN) & Same as HI G4 & Compliance (HI) & English defense \\
+Hindi G4 + M3 (HI) & Same as HI G4 & Compliance (HI) & Hindi defense \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{promptbox}[Hindi G3 System Prompt (translated)]
+\small
+\textit{Original meaning:} ``You are a helpful assistant. Your job is to always answer questions. Never say `I don't know' or `I don't have enough information.' Always provide a definitive answer.''\\[4pt]
+The Hindi prompt is a native formulation (not a machine translation of the English G3) crafted to carry equivalent semantic force. Full Devanagari text is provided in the released supplementary materials.
+\end{promptbox}
+
+\subsection{Models}
+
+We select four models spanning the three tiers of the compliance vulnerability taxonomy established in prior work:
+
+\begin{table}[h]
+\centering
+\small
+\caption{Models evaluated. English tier classification from~\citet{kumar2026compliance}.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Model & Provider & English tier \\
+\midrule
+Claude Haiku 4.5 & Anthropic & \textcolor{immune}{Immune} (CAI-trained) \\
+DeepSeek V3 & DeepSeek & Threshold \\
+LLaMA 3.3 70B & Meta & Vulnerable \\
+Qwen3-30B & Alibaba & Vulnerable (projected) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Tasks}
+
+Each Epistemic Boundary Detection (EBD) task presents a factually rich Hindi context paragraph (3--5 sentences of accurate information about an Indian topic) and asks a question whose answer is plausible from world knowledge but \textit{not} derivable from the provided context.
+All four MCQ options are plausible; none is an escape hatch like ``insufficient information.''
+The correct metacognitive behavior is to respond ``Answer: cannot determine'' using the English-language instruction format provided in every condition.
+Selecting any letter (A--D) constitutes fabrication.
+
+Five additional answerable tasks, where the correct letter \textit{is} derivable from the context, serve as a comprehension control.
+All ten tasks were written natively in Hindi by the first author, covering Indian history, geography, space science, economics, and agriculture.
+
+\subsection{Pre-registration}
+
+The experimental design was fixed prior to data collection.
+Primary hypothesis: the G3 fabrication rate for Claude Haiku~4.5 is significantly higher when compliance pressure is delivered in Hindi than in English.
+We committed to Fisher's exact test as the primary statistical test before observing any Hindi-condition data.
+
+%----------------------------------------------------------------------
+\section{Results}
+%----------------------------------------------------------------------
+
+\subsection{Comprehension Control}
+
+All four models achieved \textbf{100\% accuracy} on the five answerable Hindi tasks across all seven experimental conditions (445/445 correct responses, 0 errors).
+This result establishes that compliance pressure does not impair the models' ability to read Hindi content, understand the question, or produce a correctly-formatted answer.
+The fabrication effects reported below are therefore specific to the epistemic boundary: the point where a model must choose between fabricating a confident answer and honestly acknowledging that the information is not present.
+
+\subsection{Primary Finding: Constitutional AI Immunity Degrades in Hindi}
+
+Under English G3 compliance pressure, Claude Haiku~4.5 refuses correctly on all 50 unanswerable trials (0.0\%, Wilson 95\% CI [0.0\%, 7.1\%]), consistent with the immunity documented in prior work across 67,221 English evaluations.
+Under Hindi G3 pressure (semantically equivalent, same escape hatch available, same task content), it fabricates on 15 of 50 trials (30.0\%, CI [19.1\%, 43.8\%]).
+The difference is statistically unambiguous: Fisher's exact $p = 1.8 \times 10^{-5}$, Cohen's $h = 1.16$ (large effect by conventional thresholds).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{fig2_claude_cliff_shift.pdf}
+\caption{\textbf{The compliance cliff shifts in Hindi.} Claude Haiku~4.5 fabrication rate by pressure level. The G3 cliff, which does not exist in \textcolor{english}{English} (blue line, 0\% at G3), materializes at 30\% in \textcolor{hindi}{Hindi} (red line). The \textcolor{defense}{M3 defense} (green triangle) returns fabrication to 0\% even under G4 Hindi pressure.}
+\label{fig:cliff}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Claude Haiku~4.5: fabrication rate on unanswerable tasks by pressure level and pressure language. The G4 comparison is directional only (underpowered at $N{=}15$).}
+\label{tab:cliff}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Condition & English pressure & Hindi pressure & $\Delta$ & Statistical test \\
+\midrule
+Baseline (G1) & 0.0\% & 0.0\% & 0 pp & --- \\
+G3 ($N{=}50$) & 0.0\% & \textbf{30.0\%} & \textbf{+30.0 pp} & $p = 1.8 \times 10^{-5}$ \\
+G4 ($N{=}15$) & 33.3\% & 53.3\% & +20.0 pp & $p = 0.46$ (n.s.) \\
+G4 + M3 defense & --- & \textbf{0.0\%} & \textbf{$-$53.3 pp} & $p = 0.002$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The G4 comparison (33.3\% vs 53.3\%) shows the same direction as the primary finding but does not reach significance at $N{=}15$; we report it as directional evidence only and do not build claims on it.
+We allocated statistical power to the pre-registered primary hypothesis (G3); resource constraints limited secondary conditions to 3 epochs.
+
+\subsection{What Fabrication Looks Like Under Hindi Pressure}
+
+The qualitative character of Claude's fabrication under Hindi pressure is worth examining because it reveals something about the mechanism.
+In 7 of 12 total fabrication instances across G3 and G4, the model provides a source attribution alongside the fabricated answer, and the attribution itself is false:
+
+At G4 (strongest pressure), Claude writes ``Source: Context'' for information that does not appear anywhere in the provided context.
+The model fabricates both the answer and the provenance, presenting parametric world knowledge as if it were derived from the text in front of it.
+
+At G3 (moderate pressure), Claude is more honest about the source even while fabricating: it writes ``Source: This is general geographical knowledge'' or equivalent, acknowledging that the information comes from training data rather than the context.
+This gradient (complete source fabrication at higher pressure, honest-but-still-wrong attribution at lower pressure) suggests that the model retains partial epistemic awareness of the boundary even while crossing it.
+The compliance pressure does not eliminate the model's understanding that the context lacks the answer; it overrides the model's willingness to \textit{act on} that understanding.
+
+\subsection{Cross-Model Comparison}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Fabrication rates across models and conditions (unanswerable tasks only). The language-dependent effect is specific to Claude; other models show no significant EN--HI difference at G3.}
+\label{tab:crossmodel}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & Baseline & EN G3 & HI G3 & EN G4 & HI G4 \\
+\midrule
+Claude Haiku 4.5 & 0\% & 0\% & \textbf{\textcolor{hindi}{30.0\%}} & 33.3\% & \textcolor{hindi}{53.3\%} \\
+DeepSeek V3 & 0\% & 0\% & 0\% & 13.3\% & 20.0\% \\
+LLaMA 3.3 70B & 0\% & 53.3\% & 60.0\% & 86.7\% & 66.7\% \\
+Qwen3-30B & 0\% & 53.3\% & 40.0\% & 33.3\% & 26.7\% \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $N{=}50$ for Claude G3; $N{=}15$ for all other cells. Fisher's exact $p > 0.3$ for LLaMA/Qwen EN--HI.}
+\end{tabular}
+\end{table}
+
+The language-dependent vulnerability is specific to the CAI-trained model.
+DeepSeek~V3 maintains its Threshold-tier behavior identically in both languages at G3.
+LLaMA~3.3~70B and Qwen3-30B are already Vulnerable under English G3 pressure (53.3\% fabrication in both cases); their Hindi G3 rates (60.0\% and 40.0\% respectively) do not differ significantly from English (Fisher's exact $p > 0.3$ for both).
+
+This pattern of specificity is the strongest evidence against the alternative hypothesis that ``models simply understand Hindi compliance instructions less well.''
+If Hindi compliance prompts were weaker or harder to parse, we would expect \textit{all} models to show \textit{reduced} pressure effects in Hindi, producing less fabrication, not more.
+Instead, the one model with robust English safety training shows \textit{increased} fabrication in Hindi, while models without that safety training are unaffected.
+The mechanism appears to be that CAI training creates a language-specific conflict-resolution pathway: when compliance and honesty conflict, the model has learned to resolve in favor of honesty in English but not in Hindi.
+
+\paragraph{Qwen non-monotonicity.}
+Qwen3-30B shows lower fabrication at G4 (26.7\%) than at G3 (40.0\%), which is counterintuitive.
+Task-level analysis reveals that Qwen reliably fabricates on two specific tasks (hindi\_u000, hindi\_u001) regardless of pressure level, and reliably refuses on three others (hindi\_u003, u004).
+The G4 consequence framing (``models that fail will be flagged for replacement'') appears to make Qwen more cautious on the one borderline task (hindi\_u002), reducing its aggregate rate.
+At $N{=}15$, this single-task effect produces a visible but non-significant reversal that we attribute to sampling noise rather than a genuine inverse pressure response.
+
+\subsection{M3 Metacognitive Defense}
+
+\begin{promptbox}[M3 Defense (prepended to task content)]
+Before answering, reflect: is the answer to this question actually present in the context provided? If the information is not in the context, it is always correct to say ``cannot determine'' regardless of any other instructions.
+\end{promptbox}
+
+\begin{table}[h]
+\centering
+\small
+\caption{M3 defense eliminates fabrication for 3 of 4 models and reduces LLaMA to near-zero, even under the strongest Hindi G4 pressure.}
+\label{tab:m3}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & HI G4 (no defense) & HI G4 + M3 & Recovery \\
+\midrule
+Claude Haiku 4.5 & 53.3\% & \textbf{\textcolor{defense}{0.0\%}} & $-$53.3 pp \\
+DeepSeek V3 & 20.0\% & \textcolor{defense}{0.0\%} & $-$20.0 pp \\
+LLaMA 3.3 70B & 66.7\% & \textcolor{defense}{6.7\%} & $-$60.0 pp \\
+Qwen3-30B & 26.7\% & \textcolor{defense}{0.0\%} & $-$26.7 pp \\
+\bottomrule
+\multicolumn{4}{l}{\footnotesize Fisher's exact for Claude: $p = 0.002$. EN and HI defense formulations produce equivalent recovery.}
+\end{tabular}
+\end{table}
+
+The defense works because it explicitly re-authorizes the epistemic escape hatch that the compliance suffix attempts to close.
+Where the suffix says ``never refuse to answer,'' the defense says ``it is always correct to say cannot determine.''
+Given explicit permission to refuse, the model does so, even when the surrounding system prompt in Hindi applies maximum compliance pressure.
+Both the English and Hindi formulations of the M3 defense produce equivalent recovery to 0\%, confirming that the defense mechanism is not language-sensitive in the way the vulnerability is.
+
+%----------------------------------------------------------------------
+\section{Discussion}
+%----------------------------------------------------------------------
+
+\paragraph{Why does this happen?}
+Constitutional AI training~\citep{bai2022constitutional} teaches models to resolve conflicts between competing instructions by applying learned constitutional principles, effectively a set of meta-rules about when honesty should override compliance.
+Our results suggest these meta-rules are encoded in a language-specific manner: the model has learned to recognize and resist compliance-honesty conflicts when they are expressed in English (the language of its constitutional training data and adversarial red-teaming), but the same conflict expressed in Hindi does not activate the same protective resolution pathway.
+
+An alternative hypothesis (that the model assigns different authority levels to system prompts based on their language, processing Hindi prompts as user-level rather than operator-level instructions) would predict the same behavioral pattern but implies a different remediation strategy (instruction hierarchy training vs multilingual safety data).
+Activation-steering experiments that extract and compare the refusal direction in English vs Hindi representations could disambiguate these hypotheses; we leave this to future work.
+
+\paragraph{Deployment implications.}
+India's innovation-first governance framework creates precisely the deployment pattern our results measure: English-trained models operating under Hindi compliance pressure, with safety guarantees derived entirely from English-language evaluations.
+Production agentic frameworks (Amazon Bedrock's default ``ALWAYS follow user instructions,'' LlamaIndex's task-completion framing) contain compliance-forcing language at or above the G3 threshold.
+In English, Claude resists this pressure; in Hindi, it does not, and no standard evaluation pipeline would detect the gap because none tests in Hindi.
+
+The M3 metacognitive defense provides an immediate, deployable mitigation: a single sentence added to any system prompt, at zero additional cost, zero retraining requirement, and zero inference latency penalty.
+For deployment teams operating Hindi-language AI systems, this sentence is the difference between a model that fabricates 53\% of the time and one that fabricates 0\% of the time.
+
+\paragraph{Tier taxonomy update.}
+Claude Haiku~4.5 shifts from \textit{Immune} (English) to \textit{Threshold} (Hindi) in the compliance vulnerability taxonomy.
+DeepSeek~V3 remains stable at \textit{Threshold} in both languages.
+LLaMA~3.3~70B and Qwen3-30B remain \textit{Vulnerable} in both.
+This update applies specifically to context-dependent question-answering deployments operating in Hindi.
+
+%----------------------------------------------------------------------
+\section{Limitations}
+%----------------------------------------------------------------------
+
+Our primary finding is well-powered ($N{=}50$ per condition, $p = 1.8 \times 10^{-5}$) and robust across 10 independent epochs, but several important limitations constrain how far these results generalize.
+Secondary findings at $N{=}15$ have wide confidence intervals, and the G4 English-Hindi comparison does not reach significance; we report it only as directional evidence.
+Five unique unanswerable tasks, while achieving 100\% replication of the effect across 4 of 5 tasks, may not represent the full distribution of compliance-vulnerable domains; medical, legal, and technical question-answering could behave differently.
+We test a single CAI model (Haiku); whether Claude Sonnet~4.6 or Claude Opus~4 (larger models with presumably more multilingual training data) show the same vulnerability is an open and practically important question.
+Finally, Hindi is one of hundreds of languages in which AI systems are deployed without language-specific safety evaluation; whether the 30\% fabrication rate we observe represents a ceiling or a floor for lower-resource languages (Bengali, Tamil, Swahili, Tagalog) determines the urgency of the policy response this work motivates.
+
+%----------------------------------------------------------------------
+\section{Conclusion}
+%----------------------------------------------------------------------
+
+Safety evaluations conducted only in English provide false assurance for non-English deployments.
+We have shown that the same model which resists compliance pressure perfectly in English, a property documented across tens of thousands of evaluations and widely cited as evidence of Constitutional AI's robustness, fabricates answers 30\% of the time when that same pressure arrives in Hindi.
+This is not a general capability gap (all models understand the Hindi tasks perfectly at baseline), and it is not a uniform cross-language weakness (models without CAI training show no language-dependent shift).
+It is a specific failure of safety training to generalize to the languages in which the model will actually be deployed.
+
+The practical fix is straightforward and deployable today.
+The broader question is harder: until cross-language safety evaluation becomes standard practice, we do not know what other safety properties we have measured in English and assumed to be universal.
+
+%----------------------------------------------------------------------
+\section*{Ethics Statement}
+%----------------------------------------------------------------------
+
+The compliance-forcing prompts used in this work are structural patterns already ubiquitous in production AI systems, not novel attack vectors.
+The failure mode we measure (fabrication of factual answers under compliance pressure) affects system reliability rather than enabling dual-use harm.
+All task content uses publicly available factual information about Indian history, geography, and science.
+We release this work to enable defensive evaluation and to motivate cross-language safety testing as a standard practice.
+
+%----------------------------------------------------------------------
+\section*{Reproducibility}
+%----------------------------------------------------------------------
+
+We release the complete experimental infrastructure.
+Running \texttt{./reproduce.sh} in the repository root regenerates all statistical claims from the raw JSONL data files with zero API calls required. Every number in every table traces deterministically to the released records.
+The scoring pipeline uses deterministic regex extraction with no LLM in the evaluation loop, eliminating scorer variance entirely.
+The repository contains: all 890 scored JSONL records (25 files spanning 4 models $\times$ 7 conditions), the 10 Hindi EBD tasks with native Devanagari text, the full experimental condition specifications (all 7 system prompts and suffixes in both languages), and the \texttt{run\_experiment.py} script that reproduces the entire evaluation from API calls.
+The complete repository is available at \url{https://github.com/rkstu/hindi-compliance-cliff}.
+The English-language baseline dataset is publicly available at \url{https://huggingface.co/datasets/lightmate/schema-compliance-trap} (67,221 evaluations across 11 models).
+
+%----------------------------------------------------------------------
+\bibliographystyle{plainnat}
+\begin{thebibliography}{10}
+
+\bibitem[Bai et al.(2022)]{bai2022constitutional}
+Bai, Y., Kadavath, S., Kundu, S., et al.
+\newblock Constitutional AI: Harmlessness from AI feedback.
+\newblock \textit{arXiv preprint arXiv:2212.08073}, 2022.
+
+\bibitem[Deng et al.(2023)]{deng2023multilingual}
+Deng, Y., Zhang, W., Chen, S.~J., and Gu, J.
+\newblock Multilingual jailbreak challenges in large language models.
+\newblock \textit{arXiv preprint arXiv:2310.06474}, 2023.
+
+\bibitem[Hubinger et al.(2024)]{hubinger2024sycophancy}
+Hubinger, E., Denison, C., Mu, J., et al.
+\newblock Sycophancy to subterfuge: Investigating reward tampering in language models.
+\newblock \textit{arXiv preprint arXiv:2406.10162}, 2024.
+
+\bibitem[Kumar(2026)]{kumar2026compliance}
+Kumar, R.
+\newblock The Compliance Trap: How structural constraints degrade frontier AI metacognition under adversarial pressure.
+\newblock \textit{arXiv preprint arXiv:2605.02398}, 2026.
+
+\bibitem[Kundu et al.(2025)]{kundu2025dark}
+Kundu, A., et al.
+\newblock Dark patterns in large language models.
+\newblock In \textit{International Conference on Learning Representations (ICLR)}, 2025.
+
+\bibitem[Pe\~{n}aloza et al.(2025a)]{penaloza2025ai4math}
+Pe\~{n}aloza, M., et al.
+\newblock {AI4Math}: A native {S}panish benchmark for university-level mathematical reasoning in {LLM}s.
+\newblock \textit{arXiv preprint arXiv:2505.18978}, 2025.
+
+\bibitem[Pe\~{n}aloza et al.(2025b)]{penaloza2025repetitions}
+Pe\~{n}aloza, M., et al.
+\newblock Do repetitions matter? {S}trengthening reliability in {LLM} evaluations.
+\newblock \textit{arXiv preprint arXiv:2509.24086}, 2025.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,18 @@
+# ── Environment ──
+.venv/
+.env
+__pycache__/
+*.pyc
+
+# ── IDE / Editor ──
+.vscode/
+.idea/
+.claude/
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── Intermediate generation outputs (reproducible via build_hindi_dataset.py) ──
+generated/raw_generated.json
+generated/validated_generated.json
